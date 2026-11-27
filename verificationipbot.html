@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10131b">
+  <title>Account Verification</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #10131b;
+      color: #f5f7fb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at top, #1b2942 0, #10131b 62%);
+    }
+    .card {
+      width: min(100%, 390px);
+      padding: 30px 24px 24px;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 24px;
+      background: rgba(24, 29, 41, .96);
+      box-shadow: 0 20px 70px rgba(0,0,0,.35);
+      text-align: center;
+    }
+    .icon { font-size: 52px; line-height: 1; margin: 2px 0 18px; }
+    h1 { margin: 0 0 10px; font-size: 23px; letter-spacing: -.3px; }
+    p { margin: 0; color: #aeb8c9; font-size: 14px; line-height: 1.6; }
+    button {
+      width: 100%; min-height: 52px; margin-top: 24px; padding: 14px 18px;
+      border: 0; border-radius: 14px; background: #3988ff; color: white;
+      font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    #message { min-height: 24px; margin-top: 17px; font-size: 14px; line-height: 1.5; }
+    .success { color: #62df9a; }
+    .error { color: #ff7777; }
+    .hint { margin-top: 16px; color: #8792a5; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon" aria-hidden="true">🛡️</div>
+    <h1>Account Verification</h1>
+    <p>Tap below to verify your Telegram account. The bot checks the request IP on its server.</p>
+    <button id="verifyButton" type="button">Verify now</button>
+    <div id="message" role="status" aria-live="polite"></div>
+    <div class="hint">Open this page using the Verify button inside the Telegram bot.</div>
+  </main>
+  <script>
+    // Leave blank if this page is served by the bot itself from the same URL.
+    // If hosted on a different website, set this to the bot's public HTTPS base URL,
+    // for example: const API_BASE = "https://your-tunnel.trycloudflare.com";
+    const API_BASE = "";
+
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const button = document.getElementById("verifyButton");
+    const message = document.getElementById("message");
+
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    function fingerprint() {
+      try {
+        const raw = [
+          navigator.userAgent || "",
+          screen.width + "x" + screen.height,
+          Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+          navigator.language || ""
+        ].join("|");
+        return btoa(unescape(encodeURIComponent(raw))).slice(0, 500);
+      } catch (_) {
+        return "";
+      }
+    }
+
+    function show(text, kind) {
+      message.textContent = text;
+      message.className = kind || "";
+    }
+
+    button.addEventListener("click", async () => {
+      if (!tg || !tg.initData) {
+        show("Please open this page from the Telegram bot's Verify button.", "error");
+        return;
+      }
+
+      button.disabled = true;
+      show("Checking your account…", "");
+
+      try {
+        const response = await fetch(API_BASE + "/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData: tg.initData, fp: fingerprint() })
+        });
+        const result = await response.json();
+
+        if (result.ok) {
+          show("Verified successfully. Return to the bot and tap ‘I have verified’.", "success");
+          return;
+        }
+        if (result.error === "rejected_ip") {
+          show("This public IP has already been used for another account.", "error");
+          button.hidden = true;
+          return;
+        }
+        if (result.error === "invalid_init_data") {
+          show("Telegram verification data was invalid or expired. Reopen this page from the bot and try again.", "error");
+          button.disabled = false;
+          return;
+        }
+        show("Verification failed. Please try again or contact the bot admin.", "error");
+        button.disabled = false;
+      } catch (error) {
+        show("Could not reach the verification server. Check that the bot and its public HTTPS tunnel are running.", "error");
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
